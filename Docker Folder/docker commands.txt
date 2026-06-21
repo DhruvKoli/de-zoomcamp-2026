@@ -1,0 +1,115 @@
+WSL docker 
+USername -kolidhruv
+pwd : vu100
+
+#run Docker with postgres
+docker run -it --rm \
+  -e POSTGRES_USER="root" \
+  -e POSTGRES_PASSWORD="root" \
+  -e POSTGRES_DB="ny_taxi" \
+  -v ny_taxi_postgres_data:/var/lib/postgresql \
+  -p 5432:5432 \
+  postgres:18
+  
+ #This connects directly inside the container — no password needed!
+  docker exec -it $(docker ps -q) psql -U root -d ny_taxi
+
+
+
+--------run-------------------together------------
+ docker run -it --rm 
+  -e POSTGRES_USER="root" 
+  -e POSTGRES_PASSWORD="root" 
+  -e POSTGRES_DB="ny_taxi"
+  -v ny_taxi_postgres_data:/var/lib/postgresql/data 
+  -p 5433:5432 
+  --network=pg-network 
+  --name pgdatabase 
+  postgres:18
+  
+  
+docker run -it --rm 
+-e PGADMIN_DEFAULT_EMAIL="admin@admin.com" 
+-e PGADMIN_DEFAULT_PASSWORD="root" 
+-v pgadmin_data:/var/lib/pgadmin 
+-p 8085:80 --network=pg-network 
+--name pgadmin dpage/pgadmin4
+  --------run--------above-----------together------------
+  
+  # Run PostgreSQL on the network
+docker run -it \
+  -e POSTGRES_USER="root" \
+  -e POSTGRES_PASSWORD="root" \
+  -e POSTGRES_DB="ny_taxi" \
+  -v ny_taxi_postgres_data:/var/lib/postgresql \
+  -p 5432:5432 \
+  --network=pg-network \
+  --name pgdatabase \
+  postgres:18
+
+# In another terminal, run pgAdmin on the same network
+docker run -it \
+  -e PGADMIN_DEFAULT_EMAIL="admin@admin.com" \
+  -e PGADMIN_DEFAULT_PASSWORD="root" \
+  -v pgadmin_data:/var/lib/pgadmin \
+  -p 8085:80 \
+  --network=pg-network \
+  --name pgadmin \
+  dpage/pgadmin4
+  
+ #Before running the injestion 
+docker build -t taxi_ingest:v001 .
+  
+# Run to injest data into pg befor docker yaml file
+docker run -it --rm \
+--network=pg-network \
+taxi_ingest:v001 \
+--pg-user=root \
+--pg-pass=root \
+--pg-host=pgdatabase \
+--pg-port=5432 \
+--pg-db=ny_taxi \
+--target-table=yellow_taxi_trips_2021_1 \
+--year=2021 \
+--month=1 \
+--chunksize=100000
+
+
+# Run to injest data into pg after docker yaml file where network name is changed. 
+docker run -it --rm \
+--network=pipeline_default \
+taxi_ingest:v001 \
+--pg-user=root \
+--pg-pass=root \
+--pg-host=pgdatabase \
+--pg-port=5432 \
+--pg-db=ny_taxi \
+--target-table=yellow_taxi_trips_2021_1 \
+--year=2021 \
+--month=1 \
+--chunksize=100000
+  
+  
+  
+  
+  
+docker run -it \
+  -e POSTGRES_USER="postgres" \
+  -e POSTGRES_PASSWORD="" \
+  -e POSTGRES_DB="ny_taxi" \
+  -v $(pwd)/ny_taxi_postgres_data:/var/lib/postgresql/data \
+  -p 5432:5433 \
+   --network=pg-network 
+  --name pgdatabase 
+  postgres:13
+  
+  
+ 
+  
+  --Docker build Run 
+  docker build -t taxi_ingest:v001 .
+--To move code from docker to postgres
+docker run -it --rm --network=pg-network taxi_ingest:v001 --pg-user=root --pg-pass=root --pg-host=pgdatabase --pg-port=5432 --pg-db=ny_taxi --target-table=yellow_taxi_trips_2021_1 --chunksize=100000
+
+--To run DB
+docker run -it --rm -e POSTGRES_USER="root" -e POSTGRES_PASSWORD="root" -e POSTGRES_DB="ny_taxi" -v ny_taxi_data2:/var/lib/postgresql/data -p 5433:5432 --network=pg-network --name pgdatabase postgres:13

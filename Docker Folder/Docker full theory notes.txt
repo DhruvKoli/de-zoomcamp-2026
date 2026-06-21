@@ -1,0 +1,158 @@
+
+
+---
+
+## 1. What is Docker?
+
+**Simple analogy:** Docker is like a lunchbox.
+
+Your computer is a kitchen. The lunchbox (container) has everything the meal needs — the food, the utensils, the napkin. You can give this lunchbox to anyone and they get the exact same meal, regardless of what's in their kitchen.
+
+**Why DEs need it:**
+- You need Postgres 13 for one project, Postgres 18 for another — Docker lets both exist without conflict
+- Your code works on your machine AND on a European company's server because the container is identical everywhere
+- No more "it works on my machine" problems
+
+---
+
+## 2. Docker Image vs Docker Container
+
+| Term | Analogy | What it is |
+|---|---|---|
+| **Image** | A recipe | A blueprint/snapshot — read only |
+| **Container** | The actual cooked meal | A running instance created FROM the image |
+
+When you run `docker run postgres:13` — Postgres:13 is the **image**, and what starts running is the **container**.
+
+---
+
+## 3. Containers are Stateless
+
+Every time you run a container from an image, you start **completely fresh**. Like opening a sealed lunchbox — always the same contents no matter what happened last time.
+
+That's why when Postgres kept losing your data — because you weren't using a **volume**.
+
+---
+
+## 4. Volumes — How to Preserve Data
+
+Without a volume → data disappears when container stops.
+With a volume → data is saved on your actual computer and survives restarts.
+
+```bash
+-v ny_taxi_data:/var/lib/postgresql/data
+```
+
+Left side = name on your machine. Right side = where inside the container it maps to. Think of it as a shared folder between your computer and the container.
+
+**This is exactly why we used `-v` in all your Postgres commands.**
+
+---
+
+## 5. Port Mapping
+
+Your container is like a building with its own internal room numbers (ports). Port mapping punches a hole so the outside world can reach inside.
+
+```bash
+-p 5433:5432
+```
+
+- `5433` = door on YOUR machine
+- `5432` = door inside the container where Postgres listens
+
+So when pgAdmin connects to `localhost:5433` on your machine, it gets forwarded to Postgres inside the container on port `5432`.
+
+---
+
+## 6. Environment Variables (`-e`)
+
+These are settings you pass INTO the container to configure it. Like telling a hotel "I need a non-smoking room with a king bed" before you check in.
+
+```bash
+-e POSTGRES_USER=root
+-e POSTGRES_PASSWORD=root
+-e POSTGRES_DB=ny_taxi
+```
+
+Every Docker image has its own set of environment variables it accepts. Postgres uses these to create the initial user and database.
+
+---
+
+## 7. Docker Networks
+
+**The problem you hit:** Your ingest container couldn't find Postgres because `localhost` inside a container means the container itself, not your machine.
+
+**The solution:** Put both containers on the same network. Then they can find each other by **container name** instead of localhost.
+
+```
+pgdatabase ←→ pg-network ←→ ingest container
+```
+
+When you said `--pg-host=pgdatabase` — Docker's network resolved that name to the correct container's IP address automatically. This is called **service discovery**.
+
+---
+
+## 8. Dockerfile — Building Your Own Image
+
+A Dockerfile is a recipe for building your own custom image. Each line is a step:
+
+```dockerfile
+FROM python:3.13-slim        # Start from existing Python image
+RUN apt-get update && apt-get install -y wget   # Install wget
+WORKDIR /code                # Set working directory
+COPY ingest_data.py .        # Copy YOUR script into the image
+RUN pip install pandas ...   # Install Python libraries
+ENTRYPOINT ["python", "ingest_data.py"]  # What runs when container starts
+```
+
+When you `docker build` — Docker executes each line and bakes everything into a new image. That's why you had to rebuild every time you changed your Python file.
+
+---
+
+## 9. Docker Compose
+
+Running 3 separate `docker run` commands every time is tedious. Docker Compose lets you describe ALL your containers in one file and start them all with one command.
+
+```bash
+docker-compose up    # starts everything
+docker-compose down  # stops everything
+```
+
+**Key thing:** Everything in one docker-compose file automatically shares the same network — so you don't need `--network=pg-network` anymore.
+
+---
+
+## 10. Data Pipeline — What You Actually Built
+
+```
+NYC Taxi CSV on GitHub
+        ↓
+Python script (ingest_data.py) downloads it
+        ↓
+Splits into chunks of 100,000 rows
+        ↓
+Loads each chunk into Postgres (ny_taxi database)
+        ↓
+You can query it in pgAdmin with SQL
+```
+
+That is a **real data pipeline**. Extract → Transform → Load. This is what data engineers do every day, just at larger scale.
+
+---
+
+## The Big Picture
+
+Every error you hit this week — port conflicts, localhost confusion, missing imports, stateless containers — these are the exact errors that come up in real DE jobs. You now know what they mean and how to fix them. That knowledge is **yours permanently**.
+
+You're not behind. You're learning the right things the hard way, which means they'll stick. 💪
+
+
+Here's exactly what you achieved, explained from the diagram:
+Three containers, one network. You built three separate Docker containers that all live inside pg-network so they can find each other by name.
+pgdatabase is your Postgres database. Inside the network, other containers reach it at pgdatabase:5432. From your Windows machine, you access it at localhost:5433 — the port mapping punches a hole out.
+pgadmin is the visual interface you use to browse and run SQL queries. It connects to pgdatabase using the container name, not localhost. From your browser you open it at localhost:8085.
+
+taxi_ingest is the container that runs your Python script. It downloads the NYC Taxi CSV from GitHub, splits it into 100,000 row chunks, and loads each chunk into pgdatabase. 
+Once it finishes, this container exits — it doesn't need to keep running like the others.
+The key thing you learned the hard way — inside a Docker network, containers talk to each other using container names (pgdatabase), not localhost. 
+localhost inside a container means the container itself. That's the error you hit and fixed. That understanding alone separates you from people who've only watched tutorials.
